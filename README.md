@@ -1,12 +1,12 @@
-# Transit Insights MVP ✅ **COMPLETE**
+# Tryp Transit - scheduled-trip pilot
 
-A full-stack application that provides AI-powered transit recommendations with ridership predictions and personalized incentives.
+The web app compares driving and scheduled transit when data is available. The [data agent](./data_agent/README.md) is separate and off by default. Legacy predictions and example rewards are not live trip data.
 
-> **Latest**: v0.2.1 (December 2025) — See [CHANGELOG.md](./CHANGELOG.md) for details
+> **Pilot status:** Unreleased. See [setup](./SETUP.md), the [changelog](./CHANGELOG.md) and the [pilot decision ledger](./docs/transit-data-agent/05-decisions-and-review.md).
 >
 > **For Developers**: See [CONTEXT.md](./CONTEXT.md) for architecture and code patterns
 
-## 🎉 Implementation Status
+## Original MVP checklist (historical)
 
 **✅ Phase 1: Model Service Optimization** - COMPLETE
 - Global model and data loading (2-5 second → <1 second response time)
@@ -50,9 +50,11 @@ cd tryp_transit_v0.2
 ./start-app.sh
 ```
 
+This starts only the web app on loopback. Use `./start-app.sh --with-model` to also run the legacy Flask demo. Neither command starts or enables the data agent. See [local pilot setup](./SETUP.md#local-real-data-pilot-p4b) for scheduled trips.
+
 ### Option 2: Manual Setup
 
-#### 1. Backend Setup (ML Service)
+#### Optional: legacy forecasting demo (separate terminal)
 ```bash
 cd model_service
 
@@ -68,13 +70,13 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-#### 2. Frontend Setup
+#### Web app (from the repository root)
 Requires **Node.js ≥ 22** (the `openai` 7 SDK needs it; CI uses Node 22).
 ```bash
 cd src
 
 # Install dependencies
-npm install
+npm ci
 
 # Copy environment configuration
 cp .env.example .env.local
@@ -89,7 +91,7 @@ npm run lint
 
 ## 🔧 Environment Configuration
 
-### Required API Keys
+### Optional API Keys
 - **Gemini API Key**: Get from [Google AI Studio](https://aistudio.google.com/apikey) (recommended)
 - **OpenAI API Key**: Get from [OpenAI Platform](https://platform.openai.com/api-keys) (alternative)
 - **TomTom API Key**: Get from [TomTom Developer](https://developer.tomtom.com/)
@@ -131,7 +133,7 @@ API_PORT="5001"       # default
 - **Health Check Page**: http://localhost:3000/test (shows `GET /api/health`)
 - **Health API**: http://localhost:3000/api/health (booleans only; never key values)
 
-### Backend API
+### Optional forecasting demo API
 - **Health Check**: http://localhost:5001/health
 - **Hourly Prediction**: http://localhost:5001/predict/hourly/5
 - **Daily Prediction**: http://localhost:5001/predict/daily/7
@@ -212,7 +214,7 @@ API_PORT="5001"       # default
 - **Error Recovery**: Graceful fallback to mock predictions
 
 ### Frontend
-- **Retry Logic**: Exponential backoff for failed requests
+- **Retry Logic**: Home retries network failures and HTTP 502/503/504 after 1 and 2 seconds; find-rides does not auto-retry.
 - **Loading States**: Immediate user feedback
 - **Caching**: Efficient data handling
 - **Responsive Design**: Optimized for all screen sizes
@@ -230,17 +232,17 @@ npm run lint          # ESLint CLI (flat config); `next build` no longer lints, 
 ```
 
 ### Manual Testing
-1. Start both services using `./start-app.sh`
+1. Start the web app using `./start-app.sh`
 2. Navigate to http://localhost:3000
 3. Select departure/destination stops
 4. Set arrival time
 5. Submit form and verify:
    - Loading animation displays
    - Results show nudge message
-   - Incentive details appear
-   - Alternative rides listed
+   - No unfunded incentive appears in live mode
+   - Only scheduled alternatives appear, or transit is unavailable when the data agent is off
 
-### API Testing
+### Optional forecasting demo testing (`--with-model`)
 ```bash
 # Test health endpoint
 curl http://localhost:5001/health
@@ -317,10 +319,10 @@ This MVP is **investor-ready** with:
 
 ### Common Issues
 
-**Port 5001 in use**
+**Port in use**
 ```bash
-./stop-app.sh  # Stop existing services
-./start-app.sh # Restart fresh
+./stop-app.sh  # Only the launcher in this checkout
+PORT=3001 ./start-app.sh  # Choose a free web port; Flask is not required
 ```
 
 **Missing API Keys**
