@@ -141,8 +141,7 @@ legacy engine and no switch back to invented numbers (D-27); rollback is reverti
   `traffic_not_configured`.
 - `comparison.transit.basis` is `unavailable | scheduled | realtime`. Before GTFS (P4) it is always
   `unavailable`: no minutes, no departures, a null legacy `travelTime`, and empty `additionalRides` (D-21).
-- `incentiveDetails` is null unless `meta.offerActive` (D-25). Demo scenarios (`src/lib/demo/`) are the
-  only source of invented figures, only with `NEXT_PUBLIC_DEMO_MODE=true`, and always with `meta.demo: true`.
+- `incentiveDetails` is null unless `meta.offerActive` (D-25). The saved trips in `src/lib/demo/` are dated CARTA schedule examples with `meta.demo: true`, no offer, and no driving, traffic or savings estimates.
 
 ### 2. Graceful Degradation
 The ML service falls back to realistic mock predictions when Chronos isn't available:
@@ -264,8 +263,10 @@ The live route still works: with no LLM key it uses the template, and with no To
 it returns 404 while demo mode is off:
 ```
 POST /api/transit-insights-demo
-{ "demoScenario": "rush-hour" | "weekend" | "night-out" }
+{ "demoScenario": "rush-hour" | "night-out" }
 ```
+
+`night-out` is the Friday last-direct-bus example. Unknown or retired scenarios, including `weekend`, return 400 when the demo is enabled. See [the replay checklist](./DEMO_CHECKLIST.md).
 
 ### Adding a New API Utility
 1. Create file in `src/lib/api/`

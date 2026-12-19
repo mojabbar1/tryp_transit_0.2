@@ -1,40 +1,36 @@
-/**
- * DEMO DATA ONLY: the stops the demo scenarios pre-fill, for offline demo mode (NEXT_PUBLIC_DEMO_MODE=true, D-17).
- *
- * These are the P0 keys from 05 §2b, each chosen to be within ~350 m of a real CARTA stop. Their GTFS stop ids are
- * **not mapped**: 05 §2b is unsigned, so `gtfsStopId` stays null until a human verifies each pair against
- * `/v1/compare` and signs the table. Nothing here is a real stop or a live result, and live mode never reads it.
- * The weekend scenario is Isle of Palms / 14th Avenue (~342 m from a CARTA stop), not Folly Beach (~3.7 km away).
- */
-import type { DemoScenarioId } from '@/lib/demo/scenarios';
+/** Fixed CARTA examples only. The live stop mapping in 05 section 2b still needs human review. */
+export type DemoStop = { key: string; lat: number; lng: number; gtfsStopId: null };
 
-export type DemoStop = {
-  /** The P0 location key (busStopCoordinates.ts), not a GTFS stop id. */
-  key: string;
-  lat: number;
-  lng: number;
-  /** Null until 05 §2b is signed; never filled from synthetic or fixture data. */
-  gtfsStopId: null;
+type DemoTrip = {
+  title: string;
+  route: string;
+  departure: DemoStop;
+  destination: DemoStop;
+  departureAt: string;
+  arrivalAt: string;
+  targetAt: string;
 };
-
-export type DemoScenarioStops = { departure: DemoStop; destination: DemoStop; arriveBy: string };
 
 export const DEMO_STOP_MAPPING_STATUS = 'pending_05_2b_signoff' as const;
 
-export const demoScenarioStops: Record<DemoScenarioId, DemoScenarioStops> = {
+// CARTA GTFS, feed UTC: 05-Nov-2026 17:17. See DEMO_CHECKLIST.md for the replay queries.
+export const demoScenarioStops = {
   'rush-hour': {
-    departure: { key: 'King Street / Morris Street', lat: 32.7872, lng: -79.9416, gtfsStopId: null },
-    destination: { key: 'Spring Street / Ashley Avenue', lat: 32.7878, lng: -79.9512, gtfsStopId: null },
-    arriveBy: '08:30',
-  },
-  weekend: {
-    departure: { key: 'Market Street / Meeting Street', lat: 32.7813, lng: -79.9306, gtfsStopId: null },
-    destination: { key: 'Isle of Palms / 14th Avenue', lat: 32.789, lng: -79.789, gtfsStopId: null },
-    arriveBy: '14:00',
+    title: 'Rush Hour Commute',
+    route: '213',
+    departure: { key: 'King St / Vanderhorst St', lat: 32.78742892927403, lng: -79.93746863243166, gtfsStopId: null },
+    destination: { key: 'Cannon St / President St', lat: 32.787545951, lng: -79.950165379, gtfsStopId: null },
+    departureAt: '2026-12-22T08:03:12-05:00',
+    arrivalAt: '2026-12-22T08:24:11-05:00',
+    targetAt: '2026-12-22T08:30:00-05:00',
   },
   'night-out': {
-    departure: { key: 'King Street / Wentworth Street', lat: 32.7831, lng: -79.9363, gtfsStopId: null },
-    destination: { key: 'Calhoun Street / King Street', lat: 32.785, lng: -79.9366, gtfsStopId: null },
-    arriveBy: '23:30',
+    title: 'Last Direct Bus',
+    route: '210',
+    departure: { key: 'St Philip St / Liberty St', lat: 32.782593271, lng: -79.935930486, gtfsStopId: null },
+    destination: { key: 'Calhoun St / King St', lat: 32.78562017819019, lng: -79.93659434009453, gtfsStopId: null },
+    departureAt: '2027-01-08T22:04:32-05:00',
+    arrivalAt: '2027-01-08T22:09:41-05:00',
+    targetAt: '2027-01-08T23:30:00-05:00',
   },
-};
+} satisfies Record<string, DemoTrip>;

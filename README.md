@@ -35,7 +35,7 @@ The web app compares driving and scheduled transit when data is available. The [
 - Demo checklist and investor presentation guide
 
 **✅ Phase 5: Investor Demo Enhancements** - COMPLETE
-- Three pre-configured demo scenarios (Rush Hour, Weekend, Night Out)
+- The original demo scenarios were replaced with [two dated schedule examples](./DEMO_CHECKLIST.md).
 - Professional investor dashboard with growth metrics
 - Enhanced "magic moment" display for AI insights
 - Business metrics and market opportunity visualization
@@ -140,17 +140,14 @@ API_PORT="5001"       # default
 
 ## 📊 Features Implemented
 
-### AI-Powered Insights
-- **Compelling Nudge Messages**: Psychological insights to encourage transit use
-- **Personalized Incentives**: 
-  - eCredit: $0.50-$2.00 transit credits
-  - Partner Discounts: Local business offers
-  - Fun Rewards: Engaging gamification elements
+### Trip insights
+- Direct scheduled buses from the enabled data agent, with citations. Without a schedule, bus timing is unavailable.
+- Optional traffic, drive costs and validated narration. No funded rewards are configured.
 
 ### ML Predictions
 - **Ridership Forecasting**: Hourly and daily predictions using mock data
 - **Graceful Degradation**: System works with or without ML models
-- **Real-time Integration**: Sub-second API responses
+- **Scope**: The forecasting demo is not used by the trip API.
 
 ### Enhanced UX
 - **Responsive Design**: Mobile-optimized interface
@@ -163,27 +160,15 @@ API_PORT="5001"       # default
 ### POST `/api/transit-insights`
 ```json
 {
-  "departure": { "lat": 40.7128, "lng": -74.0060 },
-  "destination": { "lat": 40.7589, "lng": -73.9851 },
-  "timeToDestination": "14:30"
+  "departure": { "lat": 32.78742892927403, "lng": -79.93746863243166 },
+  "destination": { "lat": 32.787545951, "lng": -79.950165379 },
+  "departureStopId": "764293",
+  "destinationStopId": "764296",
+  "timeToDestination": "08:30"
 }
 ```
 
-### Response
-```json
-{
-  "travelTime": 25,
-  "trafficDensity": "Medium",
-  "costSavingsPerTrip": "3.45",
-  "nudgeMessage": "Taking the bus instead of driving will save you $3.45 and reduce your carbon footprint by 2.1 lbs CO2!",
-  "incentiveDetails": {
-    "type": "eCredit",
-    "description": "Earn $1.50 transit credit for choosing public transportation",
-    "value": "$1.50"
-  },
-  "additionalRides": [...]
-}
-```
+The live route uses the next occurrence of the requested local time. Check `comparison.transit.basis`, `meta.degraded` and `meta.sources` in the [response contract](./src/lib/contracts/transit-insights.ts). The separate demo route replays fixed dates, not the next bus.
 
 ## 🛠️ Technical Stack
 
@@ -276,7 +261,7 @@ tryp_transit_v0.2/
 │   ├── app/                          # App router pages and API routes
 │   │   ├── api/
 │   │   │   ├── transit-insights/     # Main API endpoint (Gemini/OpenAI)
-│   │   │   └── transit-insights-demo/# Mock endpoint for demos
+│   │   │   └── transit-insights-demo/# Gated schedule examples
 │   │   ├── find-rides/               # Main trip planning page
 │   │   ├── dashboard/                # User dashboard
 │   │   └── ...
@@ -305,15 +290,7 @@ tryp_transit_v0.2/
 
 ## 🎯 Demo-Ready Features
 
-This MVP is **investor-ready** with:
-- **Visual Appeal**: Beautiful, modern UI
-- **AI Integration**: Compelling nudge messages
-- **Real-time Data**: Traffic and ridership integration
-- **Scalable Architecture**: Clean API separation
-- **Type Safety**: Full TypeScript coverage
-- **Error Handling**: Graceful degradation
-- **Performance**: Fast response times
-- **Documentation**: Complete setup guide
+Set `NEXT_PUBLIC_DEMO_MODE=true` before starting development or building to show **Rush Hour Commute** and **Last Direct Bus**. The examples show exact stops, a service date and a schedule source without calling external providers. Dashboard metrics and rewards in demo mode are illustrative, not observed outcomes. Leave demos off for real rider use.
 
 ## 🆘 Troubleshooting
 
@@ -357,13 +334,9 @@ npm run build
 | [CONTEXT.md](./CONTEXT.md) | Architecture and code patterns for developers/AI |
 | [CHANGELOG.md](./CHANGELOG.md) | Version history and changes |
 | [SETUP.md](./SETUP.md) | Detailed installation guide |
-| [DEMO_CHECKLIST.md](./DEMO_CHECKLIST.md) | Investor demo preparation |
+| [DEMO_CHECKLIST.md](./DEMO_CHECKLIST.md) | Pilot walkthrough and schedule verification |
 | [REFACTORING_PLAN.md](./REFACTORING_PLAN.md) | Technical debt and improvements |
 
 ---
 
-## 🎉 **SUCCESS! Transit Insights MVP is Complete and Ready for Demo**
-
-**Total Implementation Time**: ~4 hours of focused development
-**Features Delivered**: AI-powered transit recommendations with full-stack integration
-**Investor Ready**: Beautiful UI, real-time data, and scalable architecture
+Public activation still requires the [pilot acceptance checks](./docs/transit-data-agent/05-decisions-and-review.md).

@@ -16,7 +16,7 @@ export function DemoBanner() {
   return (
     <div role="status" className="bg-purple-100 px-4 py-2 text-center text-sm text-purple-900">
       <DemoBadge className="ml-0 mr-2" />
-      Demo mode: scenarios, dashboard figures, and rewards marked &ldquo;Demo data&rdquo; are illustrative, not real.
+      Demo mode: saved schedules are not live departures. Dashboard figures and rewards marked &ldquo;Demo data&rdquo; are illustrative.
     </div>
   );
 }
