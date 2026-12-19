@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time as clock_time
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,7 @@ from sqlalchemy import Connection, Engine, text
 from tda.api.app import create_app
 from tda.api.deps import clock
 from tda.facts.versions import FactDraft, approve_fact, write_fact
+from tda.store.bootstrap import downgrade, upgrade
 from tda.store.observations import insert_observations
 from tda.store.sources import upsert_source
 from tests.conftest import DbUrls
@@ -52,7 +53,9 @@ def at(reader_engine: Engine) -> Iterator[Callable[[datetime], TestClient]]:
         client.__exit__(None, None, None)
 
 
-def _buffer(writer: Engine, minutes: float = 5, *, approve: bool = True) -> int:
+def _buffer(
+    writer: Engine, minutes: float = 5, *, approve: bool = True, valid_until: date | None = None
+) -> int:
     """A synthetic, approved transit.access_buffer_min fact (test data, not the 05 §2 value)."""
     draft = FactDraft(
         key="transit.access_buffer_min",
@@ -61,6 +64,7 @@ def _buffer(writer: Engine, minutes: float = 5, *, approve: bool = True) -> int:
         created_by="human",
         derived_from={"input_run_ids": []},
         evidence={"note": "synthetic test value"},
+        valid_until=valid_until,
     )
     with writer.begin() as connection:
         fact = write_fact(connection, draft)
@@ -173,6 +177,28 @@ def test_without_an_active_feed_transit_endpoints_are_503(
 def _compare(client: TestClient, **params: str) -> Any:
     base = {"origin_stop_id": "FX01", "dest_stop_id": "FX06", "date": "2026-09-09"}
     return client.get("/v1/compare", params={**base, **params})
+
+
+def test_upgrading_an_active_feed_preserves_the_trip_without_inventing_a_fare(
+    db: DbUrls, at: Callable[..., TestClient], load_feed: LoadFeed, writer_engine: Engine
+) -> None:
+    downgrade(db.admin, "0006_metrics_api")
+    try:
+        old_feed = load_feed({"fare_attributes.txt": None, "fare_rules.txt": None})
+        _buffer(writer_engine)
+    finally:
+        upgrade(db.admin)
+
+    client = at()
+    old = _compare(client, arrive_by="08:00").json()
+    assert old["feed"]["feed_version_id"] == old_feed.feed_version_id
+    assert old["transit"]["fare"] is None
+
+    new_feed = load_feed()
+    new = _compare(client, arrive_by="08:00").json()
+    assert new["feed"]["feed_version_id"] == new_feed.feed_version_id
+    assert new["transit"]["trip_id"] == old["transit"]["trip_id"]
+    assert new["transit"]["fare"]["price"] == 2.0
 
 
 def test_compare_arrive_by_returns_a_scheduled_trip_leave_by_and_alternatives(
@@ -295,6 +321,16 @@ def test_compare_rejects_bad_requests(
     load_feed()
     _buffer(writer_engine)
     assert _compare(at(), **params).status_code == 422
+
+
+def test_compare_stops_using_an_expired_buffer_at_utc_midnight(
+    at: Callable[..., TestClient], load_feed: LoadFeed, writer_engine: Engine
+) -> None:
+    load_feed()
+    _buffer(writer_engine, valid_until=date(2026, 9, 8))
+    assert _compare(at(NOW), depart_at="06:00").status_code == 200
+    evening = datetime(2026, 9, 8, 20, 0, tzinfo=NY)
+    assert _compare(at(evening), depart_at="06:00").status_code == 503
 
 
 def test_compare_needs_an_approved_access_buffer(

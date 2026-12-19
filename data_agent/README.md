@@ -344,7 +344,9 @@ the live smoke-test output. Until then, `tda ingest <id>` records `skipped_disab
 - `GET /v1/sources`: approved sources and their `attribution_text`.
 - `GET /v1/facts`: current approved facts only; `key_prefix`, `geography`, `limit` (≤ 500), and `cursor`. Each
   cited source carries `retrieved`: the UTC date of the newest successful input run from it, read from the
-  reader-safe `fact_source_retrieval` view (the reader never sees `fetch_run`).
+  reader-safe `fact_source_retrieval` view (the reader never sees `fetch_run`). An approved version is still inspectable after its `valid_until` date.
+
+`/v1/assumptions`, `/v1/stats` and the `/v1/compare` access buffer check validity at request time. A fact is eligible through the end of `valid_until` in UTC. Null means no explicit expiry, not a guarantee of source freshness. Expired facts are excluded before selecting a preferred source; for example, an eligible manual fuel price may replace an expired weekly price. An expired access buffer with no eligible replacement results in 503, not a guessed walk time. Schedule times remain in the agency's time zone.
 
 P4a adds endpoints only for merged connectors (3.1 GTFS, 3.2 NTD, 3.5 reference facts, 3.7 alerts). Mode share
 (3.3), corridors and traffic volume (3.6), and `/v1/series/*` (P6) don't exist, so those paths are 404, not empty

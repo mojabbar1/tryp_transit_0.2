@@ -381,7 +381,11 @@ describe('HTTP integration: production app with a SYNTHETIC data agent', () => {
         ],
         degraded: [],
       });
-      expect(stats.headers.get('cache-control')).toContain('s-maxage=3600');
+      const cacheControl = stats.headers.get('cache-control') ?? '';
+      expect(cacheControl).toContain('must-revalidate');
+      const seconds = Number(cacheControl.match(/s-maxage=(\d+)/)?.[1]);
+      expect(seconds).toBeGreaterThanOrEqual(0);
+      expect(seconds).toBeLessThanOrEqual(3600);
 
       const page = await getPage(app, '/dashboard');
       expect(page.text).toContain('Headline figures from approved, cited sources only.');

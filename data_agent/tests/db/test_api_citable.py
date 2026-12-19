@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -12,6 +13,7 @@ from sqlalchemy import Engine, text
 
 from tda.api.app import create_app
 from tda.api.citable import ASSUMPTIONS
+from tda.api.deps import clock
 from tda.facts.versions import FactDraft, approve_fact, write_fact
 from tda.store.sources import upsert_source
 from tests.conftest import DbUrls
@@ -29,7 +31,15 @@ def client(db: DbUrls) -> Iterator[TestClient]:
     engine.dispose()
 
 
-def _fact(writer: Engine, key: str, value: Any, status: str = "approved", source: str | None = None) -> int:
+def _fact(
+    writer: Engine,
+    key: str,
+    value: Any,
+    status: str = "approved",
+    source: str | None = None,
+    *,
+    valid_until: date | None = None,
+) -> int:
     """A synthetic fact in ``status``: approved, candidate, rejected, or needs_review."""
     number = isinstance(value, int | float | Decimal)
     draft = FactDraft(
@@ -40,6 +50,7 @@ def _fact(writer: Engine, key: str, value: Any, status: str = "approved", source
         created_by="human",
         derived_from={"input_run_ids": []},
         source_ids=[source] if source else [],
+        valid_until=valid_until,
     )
     with writer.begin() as connection:
         if source:
@@ -98,6 +109,22 @@ def test_the_fuel_price_prefers_the_weekly_eia_fact(client: TestClient, writer_e
     assert fuel()["id"] == manual
     weekly = _fact(writer_engine, EIA, 4.56, source="eia-test")
     assert (fuel()["id"], fuel()["key"]) == (weekly, EIA)
+
+
+def test_current_data_excludes_expired_facts_without_erasing_approved_history(
+    client: TestClient, writer_engine: Engine
+) -> None:
+    client.app.dependency_overrides[clock] = lambda: datetime(2026, 10, 6, tzinfo=UTC)
+    manual = _fact(writer_engine, "drive.fuel_price_usd_per_gal", 1.23)
+    weekly = _fact(writer_engine, EIA, 4.56, valid_until=date(2026, 10, 5))
+    _fact(writer_engine, "drive.mpg", 26, valid_until=date(2026, 10, 5))
+    _fact(writer_engine, "headline.congestion.level_pct", 11, valid_until=date(2026, 10, 5))
+    _fact(writer_engine, "carta.ridership.upt.monthly.bus", 123, valid_until=date(2026, 10, 6))
+    result = client.get("/v1/assumptions").json()
+    assert [item["fact"]["id"] for item in result["items"]] == [manual]
+    assert "drive.mpg" in result["missing"]
+    assert [item["id"] for item in client.get("/v1/stats").json()["items"]] == ["ridership.bus.latest_month"]
+    assert weekly in {item["id"] for item in client.get("/v1/facts").json()["items"]}
 
 
 def test_stats_come_from_approved_facts_with_citations(client: TestClient, writer_engine: Engine) -> None:

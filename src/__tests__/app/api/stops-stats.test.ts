@@ -205,6 +205,7 @@ describe('rollback: data agent off or unreachable', () => {
 
 describe('GET /api/stats', () => {
   it('returns only cited, valued stats from approved facts, cached for an hour', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-05T12:00:00Z'));
     const response = await getStatsRoute();
     const body = StatsResponseSchema.parse(await response.json());
     expect(body.available).toBe(true);
@@ -217,6 +218,18 @@ describe('GET /api/stats', () => {
     await getStatsRoute();
     await getStatsRoute();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not extend the life of cached stats past UTC midnight', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-05T23:59:30Z'));
+    const before = await getStatsRoute();
+    expect(before.headers.get('cache-control')).toBe('public, max-age=30, s-maxage=30, must-revalidate');
+    now.mockReturnValue(Date.parse('2026-10-05T23:59:59Z'));
+    expect((await getStatsRoute()).headers.get('cache-control')).toContain('s-maxage=1,');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    replies['/v1/stats'] = json({ items: [] });
+    now.mockReturnValue(Date.parse('2026-10-06T00:00:00Z'));
+    expect(await (await getStatsRoute()).json()).toMatchObject({ available: false, items: [] });
   });
 
   it.each([

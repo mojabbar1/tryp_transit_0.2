@@ -144,7 +144,7 @@ def compare_trips(
     if origin_stop_id == dest_stop_id:
         raise HTTPException(status_code=422, detail="the origin and destination are the same stop")
     feed = _feed(connection, source_id)
-    buffer = next(iter(approved_facts(connection, [ACCESS_BUFFER_KEY])), None)
+    buffer = next(iter(approved_facts(connection, [ACCESS_BUFFER_KEY], valid_at=now)), None)
     if buffer is None or buffer.value_num is None or buffer.value_num < 0:
         raise HTTPException(status_code=503, detail=f"{ACCESS_BUFFER_KEY} has no usable approved fact")
     mode = "arrive_by" if arrive_by is not None else "depart_at"

@@ -65,8 +65,8 @@ export function citationFromAgent(citation: AgentCitation, ref: string): Citatio
   };
 }
 
-function fromAgent(key: string, fact: AgentFact): ApprovedFact | null {
-  if (fact.status !== 'approved') return null;
+function fromAgent(key: string, fact: AgentFact, todayUtc: string): ApprovedFact | null {
+  if (fact.status !== 'approved' || (fact.valid_until !== null && fact.valid_until < todayUtc)) return null;
   const bounds = BOUNDS[key];
   if (bounds) {
     if (fact.value_num === null || fact.value_num < bounds[0] || fact.value_num > bounds[1]) return null;
@@ -102,8 +102,10 @@ function fromLocal(key: string): ApprovedFact | null {
 export async function getApprovedFacts(
   env: Pick<ServerEnv, 'dataAgentEnabled' | 'dataAgentBaseUrl'>,
   keys: readonly string[],
+  now = new Date(),
 ): Promise<ApprovedFacts> {
   const result = await getAssumptions(env);
+  const todayUtc = now.toISOString().slice(0, 10);
   const agentFacts = new Map<string, AgentFact>(result.ok ? result.data.items.map((item) => [item.key, item.fact]) : []);
   const facts: ApprovedFacts['facts'] = {};
   const missing: string[] = [];
@@ -111,7 +113,7 @@ export async function getApprovedFacts(
   if (!result.ok) degraded.add('data_agent_unavailable');
   for (const key of keys) {
     const agentFact = agentFacts.get(key);
-    const fact = (agentFact && fromAgent(key, agentFact)) || fromLocal(key);
+    const fact = (agentFact && fromAgent(key, agentFact, todayUtc)) || fromLocal(key);
     if (!fact) {
       missing.push(key);
       continue;
