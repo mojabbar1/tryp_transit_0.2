@@ -66,9 +66,9 @@ Next.js 16 (App Router, Turbopack) on React 19; requires Node.js ≥ 22 (`engine
 | `app/data/` | Static data (bus stops, coordinates) |
 | `components/` | Reusable React components |
 | `components/ui/` | Shadcn/UI primitives |
-| `contexts/` | React Context providers (auth, geolocation, travel) |
+| `contexts/` | React Context providers (auth and travel); trip forms use selected stops, not device location |
 | `lib/` | Utilities and shared code |
-| `lib/api/` | TomTom client (route with `arriveAt`, flow, incidents) |
+| `lib/api/` | Shared browser trip requests and response validation; server-only TomTom and data agent clients |
 | `lib/contracts/` | zod contract for `/api/transit-insights` (single source of truth) |
 | `lib/domain/` | Pure deterministic math and the approved assumptions |
 | `lib/llm/` | Server-only LLM seam: providers, narration, claim validator, template |

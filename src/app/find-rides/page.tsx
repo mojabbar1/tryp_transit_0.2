@@ -3,7 +3,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useFormState } from 'react-hook-form';
 import { useMemo, useState } from 'react';
-import axios from 'axios';
 import { z } from 'zod';
 import useRequireAuth from '../hooks/useRequireAuth';
 import BusPhotoFour from '@/public/bus-four.jpg';
@@ -27,10 +26,10 @@ import BackgroundPhoto from '@/components/background-photo';
 import { StopCombobox } from '@/components/stop-combobox';
 import { useTravelContext } from '@/contexts/travel-context';
 import Loading from '@/components/loading';
-import { stopRequestFields, type StopOption } from '@/lib/stops/types';
+import { liveTripRequest, requestTrip } from '@/lib/api/trip-request';
+import type { StopOption } from '@/lib/stops/types';
 import { stopSourceNote, useStops } from '@/lib/stops/use-stops';
 import { tripSummaryFrom } from '@/lib/trip-view';
-import type { TransitInsightResponse } from '@/types/interfaces';
 
 const Dashboard = () => {
   const isLoggedIn = useRequireAuth();
@@ -61,34 +60,19 @@ const Dashboard = () => {
       setErrorMessage('Please choose both stops from the list.');
       return;
     }
-    const departure = stopRequestFields(departureOption);
-    const destination = stopRequestFields(destinationOption);
-
     setErrorMessage(null);
-    let succeeded = false;
-
+    setIsLoading(true);
     try {
-      setIsLoading(true);
-      const response = await axios.post<TransitInsightResponse>('/api/transit-insights', {
-        departure: departure.point,
-        destination: destination.point,
-        timeToDestination: data.timeToDestination,
-        ...(departure.stopId ? { departureStopId: departure.stopId } : {}),
-        ...(destination.stopId ? { destinationStopId: destination.stopId } : {}),
-      });
-
-      setTravelData(tripSummaryFrom(response.data));
-      succeeded = true;
-    } catch (error) {
-      // axios rejects on any non-2xx status as well as on network errors
-      console.error('Transit insights request failed:', error);
-      setErrorMessage("We couldn't get your trip insights right now. Please try again.");
+      const result = await requestTrip(liveTripRequest(departureOption, destinationOption, data.timeToDestination));
+      if (!result.ok) {
+        console.error('Transit insights request failed:', result.error);
+        setErrorMessage("We couldn't get your trip insights right now. Please try again.");
+        return;
+      }
+      setTravelData(tripSummaryFrom(result.data));
+      router.push('/routes');
     } finally {
       setIsLoading(false);
-    }
-
-    if (succeeded) {
-      router.push('/routes');
     }
   }
 

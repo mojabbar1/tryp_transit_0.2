@@ -8,12 +8,13 @@ import { demoScenarioStops, type DemoStop } from '@/app/data/demo-stops';
 import { Citations } from '@/components/citations';
 import { DemoBadge } from '@/components/demo-badge';
 import { StopCombobox } from '@/components/stop-combobox';
-import { TransitInsightResponse, ApiErrorResponse } from '@/types/interfaces';
+import type { TransitInsightResponse } from '@/types/interfaces';
+import { liveTripRequest, requestTrip, type TripRequest } from '@/lib/api/trip-request';
 import { isDemoMode } from '@/lib/demo-mode';
-import { isDemoScenario } from '@/lib/demo/scenarios';
+import type { DemoScenarioId } from '@/lib/demo/scenarios';
 import { formatCostDifference, transitReasonText } from '@/lib/format';
 import { scheduledTimeText } from '@/lib/trip-view';
-import { stopRequestFields, type StopOption } from '@/lib/stops/types';
+import type { StopOption } from '@/lib/stops/types';
 import { stopSourceNote, useStops } from '@/lib/stops/use-stops';
 import { toNumberOrNull } from '@/lib/utils';
 import {
@@ -23,11 +24,6 @@ import {
   isRequestInFlight,
   requestReducer,
 } from '@/lib/request-state';
-
-interface InsightsRequest {
-  endpoint: string;
-  body: unknown;
-}
 
 const TRAFFIC_UNAVAILABLE = new Set(['traffic_flow_unavailable', 'traffic_not_configured']);
 
@@ -74,11 +70,11 @@ export default function TransitInsightsPage() {
   const isLoading = isRequestInFlight(requestState);
   const demoEnabled = isDemoMode();
   const view = data ? describeInsights(data) : null;
-  const [demoMode, setDemoMode] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState<DemoScenarioId | null>(null);
   const [loadingStep, setLoadingStep] = useState(0);
   const [loadingProgress, setLoadingProgress] = useState(0);
   const loadingIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const lastRequestRef = useRef<InsightsRequest | null>(null);
+  const lastRequestRef = useRef<TripRequest | null>(null);
   const requestIdRef = useRef(0);
 
   const loadingSteps = [
@@ -94,26 +90,12 @@ export default function TransitInsightsPage() {
     }
   }, []);
 
-  const sendRequest = useCallback(async (request: InsightsRequest, requestId: number) => {
-    try {
-      const response = await fetch(request.endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(request.body),
-      });
-
-      if (!response.ok) {
-        const errorData: ApiErrorResponse = await response.json();
-        throw new Error(errorData.error || `HTTP ${response.status}`);
-      }
-
-      const result: TransitInsightResponse = await response.json();
-      dispatch({ type: 'success', requestId, data: result });
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred';
-      dispatch({ type: 'failure', requestId, error: errorMessage, retryable: true });
+  const sendRequest = useCallback(async (request: TripRequest, requestId: number) => {
+    const result = await requestTrip(request);
+    if (result.ok) {
+      dispatch({ type: 'success', requestId, data: result.data });
+    } else {
+      dispatch({ type: 'failure', requestId, error: result.error, retryable: result.retryable });
     }
   }, []);
 
@@ -145,7 +127,7 @@ export default function TransitInsightsPage() {
       dispatch({ type: 'failure', requestId, error: message, retryable: false });
     };
 
-    let request: InsightsRequest;
+    let request: TripRequest;
 
     if (demoMode) {
       // Demo scenarios use the mock endpoint, which needs no stop coordinates
@@ -157,18 +139,7 @@ export default function TransitInsightsPage() {
         return;
       }
 
-      const departure = stopRequestFields(departureStop);
-      const destination = stopRequestFields(destinationStop);
-      request = {
-        endpoint: '/api/transit-insights',
-        body: {
-          departure: departure.point,
-          destination: destination.point,
-          timeToDestination: arrivalTime,
-          ...(departure.stopId ? { departureStopId: departure.stopId } : {}),
-          ...(destination.stopId ? { destinationStopId: destination.stopId } : {}),
-        },
-      };
+      request = liveTripRequest(departureStop, destinationStop, arrivalTime);
     }
 
     lastRequestRef.current = request;
@@ -196,17 +167,15 @@ export default function TransitInsightsPage() {
     }
   }, [isLoading, stopLoadingAnimation]);
 
-  const handleDemoScenario = (scenario: string) => {
+  const handleDemoScenario = (scenario: DemoScenarioId) => {
     setDemoMode(scenario);
     dispatch({ type: 'reset' });
 
     // Pre-fill the form from the demo stops (05 §2b P0 keys; demo-only, no GTFS ids until §2b is signed)
-    if (isDemoScenario(scenario)) {
-      const prefill = demoScenarioStops[scenario];
-      setDepartureStop(demoOption(prefill.departure));
-      setDestinationStop(demoOption(prefill.destination));
-      setArrivalTime(prefill.arriveBy);
-    }
+    const prefill = demoScenarioStops[scenario];
+    setDepartureStop(demoOption(prefill.departure));
+    setDestinationStop(demoOption(prefill.destination));
+    setArrivalTime(prefill.arriveBy);
 
     // Auto-submit after 1 second
     setTimeout(() => {

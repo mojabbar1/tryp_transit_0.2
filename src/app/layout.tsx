@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { Poppins } from 'next/font/google';
 import './globals.css';
 import Navbar from '@/components/navbar';
-import { GeolocationProvider } from '@/contexts/geolocation-context-provider';
 import { AuthProvider } from '@/contexts/auth-context-provider';
 import { TravelProvider } from '@/contexts/travel-context';
 import Footer from '@/components/footer';
@@ -24,14 +23,12 @@ export default function RootLayout({
     <html lang="en">
       <body className={poppins.className}>
         <AuthProvider>
-          <GeolocationProvider>
-            <TravelProvider>
-              <Navbar />
-              <DemoBanner />
-              {children}
-              <Footer />
-            </TravelProvider>
-          </GeolocationProvider>
+          <TravelProvider>
+            <Navbar />
+            <DemoBanner />
+            {children}
+            <Footer />
+          </TravelProvider>
         </AuthProvider>
       </body>
     </html>
