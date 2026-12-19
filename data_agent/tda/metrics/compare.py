@@ -216,21 +216,29 @@ def route_fares(connection: Connection, feed: ActiveFeed, route_ids: set[str]) -
 
 def _direct_trips(connection: Connection, feed: ActiveFeed, origin: str, dest: str) -> dict[str, _Trip]:
     """Every trip with a visit to ``origin`` before a visit to ``dest``, with those visits."""
+    # Bound the self-join to the two stops. Immediately after a feed refresh the planner can
+    # otherwise rescan the active-feed views in nested loops before statistics catch up.
     rows = connection.execute(
         text(
+            "WITH visits AS MATERIALIZED ("
+            "SELECT trip_id, stop_id, stop_sequence, arrival_s, departure_s, "
+            "pickup_type, drop_off_type FROM tda.active_gtfs_stop_time "
+            "WHERE feed_version_id = :v AND stop_id IN (:origin, :dest)), "
+            "trips AS MATERIALIZED (SELECT trip_id, route_id, trip_headsign, direction_id, service_id "
+            "FROM tda.active_gtfs_trip WHERE feed_version_id = :v), "
+            "routes AS MATERIALIZED (SELECT route_id, route_short_name, route_long_name "
+            "FROM tda.active_gtfs_route WHERE feed_version_id = :v) "
             "SELECT o.trip_id, t.route_id, r.route_short_name, r.route_long_name, t.trip_headsign, "
             "t.direction_id, t.service_id, "
             "o.stop_sequence AS o_seq, o.arrival_s AS o_arr, o.departure_s AS o_dep, "
             "o.pickup_type, o.drop_off_type AS o_drop, "
             "d.stop_sequence AS d_seq, d.arrival_s AS d_arr, d.departure_s AS d_dep, "
             "d.pickup_type AS d_pick, d.drop_off_type "
-            "FROM tda.active_gtfs_stop_time o "
-            "JOIN tda.active_gtfs_stop_time d ON d.feed_version_id = o.feed_version_id "
-            "AND d.trip_id = o.trip_id AND d.stop_sequence > o.stop_sequence "
-            "JOIN tda.active_gtfs_trip t ON t.feed_version_id = o.feed_version_id AND t.trip_id = o.trip_id "
-            "LEFT JOIN tda.active_gtfs_route r "
-            "ON r.feed_version_id = t.feed_version_id AND r.route_id = t.route_id "
-            "WHERE o.feed_version_id = :v AND o.stop_id = :origin AND d.stop_id = :dest"
+            "FROM visits o "
+            "JOIN visits d ON d.trip_id = o.trip_id AND d.stop_sequence > o.stop_sequence "
+            "JOIN trips t ON t.trip_id = o.trip_id "
+            "LEFT JOIN routes r ON r.route_id = t.route_id "
+            "WHERE o.stop_id = :origin AND d.stop_id = :dest"
         ),
         {"v": feed.feed_version_id, "origin": origin, "dest": dest},
     )

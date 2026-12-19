@@ -4,6 +4,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { statsCacheSeconds } from '@/lib/api/data-agent';
 import { getEnv } from '@/lib/env';
 import { log } from '@/lib/log';
 import { loadStats } from '@/lib/stats/load';
@@ -14,7 +15,10 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     const stats = await loadStats(getEnv());
-    const cacheControl = stats.available ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=600' : 'public, max-age=60';
+    const seconds = statsCacheSeconds();
+    const cacheControl = stats.available
+      ? `public, max-age=${Math.min(300, seconds)}, s-maxage=${seconds}, must-revalidate`
+      : 'public, max-age=60';
     return NextResponse.json(stats, { headers: { 'cache-control': cacheControl } });
   } catch (error) {
     log.error('stats_failed', { error: error instanceof Error ? error.name : typeof error });

@@ -231,6 +231,23 @@ describe('v2 engine with the data agent (P4b)', () => {
     }
   });
 
+  it('uses a fact through its UTC expiry date but never cites it for the next day, even from a warm cache', async () => {
+    const payload = assumptionsAll();
+    routes['/v1/assumptions'] = () => ({
+      status: 200,
+      json: { ...payload, items: payload.items.map(item => item.key === 'drive.mpg'
+        ? { ...item, fact: { ...item.fact, valid_until: '2026-10-05' } } : item) },
+    });
+    const env = { dataAgentEnabled: true, dataAgentBaseUrl: BASE };
+    const current = await approvedFacts.getApprovedFacts(env, ['drive.mpg'], NOW);
+    expect(current.facts['drive.mpg']).toMatchObject({ origin: 'data_agent', valueNum: 20 });
+    const next = await approvedFacts.getApprovedFacts(env, ['drive.mpg'], new Date('2026-10-06T00:00:00Z'));
+    expect(next.facts['drive.mpg']).toMatchObject({ origin: 'local_fallback', valueNum: assumptions['drive.mpg'].value });
+    expect(next.facts['drive.mpg']?.citations).not.toContainEqual(expect.objectContaining({ factId: 3 }));
+    expect(next.degraded).toContain('assumptions_local_fallback');
+    expect(calls('/v1/assumptions')).toHaveLength(1);
+  });
+
   it('cost comes from the approved facts in /v1/assumptions, with their ids and attribution', async () => {
     noTrip();
     const json = await run(withStops);

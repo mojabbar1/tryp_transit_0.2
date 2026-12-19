@@ -1,12 +1,12 @@
-# Transit Insights MVP ✅ **COMPLETE**
+# Tryp Transit - scheduled-trip pilot
 
-A full-stack application that provides AI-powered transit recommendations with ridership predictions and personalized incentives.
+The web app compares driving and scheduled transit when data is available. The [data agent](./data_agent/README.md) is separate and off by default. Legacy predictions and example rewards are not live trip data.
 
-> **Latest**: v0.2.1 (December 2025) — See [CHANGELOG.md](./CHANGELOG.md) for details
+> **Pilot status:** Unreleased. See [setup](./SETUP.md), the [changelog](./CHANGELOG.md) and the [pilot decision ledger](./docs/transit-data-agent/05-decisions-and-review.md).
 >
 > **For Developers**: See [CONTEXT.md](./CONTEXT.md) for architecture and code patterns
 
-## 🎉 Implementation Status
+## Original MVP checklist (historical)
 
 **✅ Phase 1: Model Service Optimization** - COMPLETE
 - Global model and data loading (2-5 second → <1 second response time)
@@ -35,7 +35,7 @@ A full-stack application that provides AI-powered transit recommendations with r
 - Demo checklist and investor presentation guide
 
 **✅ Phase 5: Investor Demo Enhancements** - COMPLETE
-- Three pre-configured demo scenarios (Rush Hour, Weekend, Night Out)
+- The original demo scenarios were replaced with [two dated schedule examples](./DEMO_CHECKLIST.md).
 - Professional investor dashboard with growth metrics
 - Enhanced "magic moment" display for AI insights
 - Business metrics and market opportunity visualization
@@ -50,9 +50,11 @@ cd tryp_transit_v0.2
 ./start-app.sh
 ```
 
+This starts only the web app on loopback. Use `./start-app.sh --with-model` to also run the legacy Flask demo. Neither command starts or enables the data agent. See [local pilot setup](./SETUP.md#local-real-data-pilot-p4b) for scheduled trips.
+
 ### Option 2: Manual Setup
 
-#### 1. Backend Setup (ML Service)
+#### Optional: legacy forecasting demo (separate terminal)
 ```bash
 cd model_service
 
@@ -68,13 +70,13 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-#### 2. Frontend Setup
+#### Web app (from the repository root)
 Requires **Node.js ≥ 22** (the `openai` 7 SDK needs it; CI uses Node 22).
 ```bash
 cd src
 
 # Install dependencies
-npm install
+npm ci
 
 # Copy environment configuration
 cp .env.example .env.local
@@ -89,7 +91,7 @@ npm run lint
 
 ## 🔧 Environment Configuration
 
-### Required API Keys
+### Optional API Keys
 - **Gemini API Key**: Get from [Google AI Studio](https://aistudio.google.com/apikey) (recommended)
 - **OpenAI API Key**: Get from [OpenAI Platform](https://platform.openai.com/api-keys) (alternative)
 - **TomTom API Key**: Get from [TomTom Developer](https://developer.tomtom.com/)
@@ -131,24 +133,21 @@ API_PORT="5001"       # default
 - **Health Check Page**: http://localhost:3000/test (shows `GET /api/health`)
 - **Health API**: http://localhost:3000/api/health (booleans only; never key values)
 
-### Backend API
+### Optional forecasting demo API
 - **Health Check**: http://localhost:5001/health
 - **Hourly Prediction**: http://localhost:5001/predict/hourly/5
 - **Daily Prediction**: http://localhost:5001/predict/daily/7
 
 ## 📊 Features Implemented
 
-### AI-Powered Insights
-- **Compelling Nudge Messages**: Psychological insights to encourage transit use
-- **Personalized Incentives**: 
-  - eCredit: $0.50-$2.00 transit credits
-  - Partner Discounts: Local business offers
-  - Fun Rewards: Engaging gamification elements
+### Trip insights
+- Direct scheduled buses from the enabled data agent, with citations. Without a schedule, bus timing is unavailable.
+- Optional traffic, drive costs and validated narration. No funded rewards are configured.
 
 ### ML Predictions
 - **Ridership Forecasting**: Hourly and daily predictions using mock data
 - **Graceful Degradation**: System works with or without ML models
-- **Real-time Integration**: Sub-second API responses
+- **Scope**: The forecasting demo is not used by the trip API.
 
 ### Enhanced UX
 - **Responsive Design**: Mobile-optimized interface
@@ -161,27 +160,15 @@ API_PORT="5001"       # default
 ### POST `/api/transit-insights`
 ```json
 {
-  "departure": { "lat": 40.7128, "lng": -74.0060 },
-  "destination": { "lat": 40.7589, "lng": -73.9851 },
-  "timeToDestination": "14:30"
+  "departure": { "lat": 32.78742892927403, "lng": -79.93746863243166 },
+  "destination": { "lat": 32.787545951, "lng": -79.950165379 },
+  "departureStopId": "764293",
+  "destinationStopId": "764296",
+  "timeToDestination": "08:30"
 }
 ```
 
-### Response
-```json
-{
-  "travelTime": 25,
-  "trafficDensity": "Medium",
-  "costSavingsPerTrip": "3.45",
-  "nudgeMessage": "Taking the bus instead of driving will save you $3.45 and reduce your carbon footprint by 2.1 lbs CO2!",
-  "incentiveDetails": {
-    "type": "eCredit",
-    "description": "Earn $1.50 transit credit for choosing public transportation",
-    "value": "$1.50"
-  },
-  "additionalRides": [...]
-}
-```
+The live route uses the next occurrence of the requested local time. Check `comparison.transit.basis`, `meta.degraded` and `meta.sources` in the [response contract](./src/lib/contracts/transit-insights.ts). The separate demo route replays fixed dates, not the next bus.
 
 ## 🛠️ Technical Stack
 
@@ -212,7 +199,7 @@ API_PORT="5001"       # default
 - **Error Recovery**: Graceful fallback to mock predictions
 
 ### Frontend
-- **Retry Logic**: Exponential backoff for failed requests
+- **Retry Logic**: Home retries network failures and HTTP 502/503/504 after 1 and 2 seconds; find-rides does not auto-retry.
 - **Loading States**: Immediate user feedback
 - **Caching**: Efficient data handling
 - **Responsive Design**: Optimized for all screen sizes
@@ -230,17 +217,17 @@ npm run lint          # ESLint CLI (flat config); `next build` no longer lints, 
 ```
 
 ### Manual Testing
-1. Start both services using `./start-app.sh`
+1. Start the web app using `./start-app.sh`
 2. Navigate to http://localhost:3000
 3. Select departure/destination stops
 4. Set arrival time
 5. Submit form and verify:
    - Loading animation displays
    - Results show nudge message
-   - Incentive details appear
-   - Alternative rides listed
+   - No unfunded incentive appears in live mode
+   - Only scheduled alternatives appear, or transit is unavailable when the data agent is off
 
-### API Testing
+### Optional forecasting demo testing (`--with-model`)
 ```bash
 # Test health endpoint
 curl http://localhost:5001/health
@@ -274,7 +261,7 @@ tryp_transit_v0.2/
 │   ├── app/                          # App router pages and API routes
 │   │   ├── api/
 │   │   │   ├── transit-insights/     # Main API endpoint (Gemini/OpenAI)
-│   │   │   └── transit-insights-demo/# Mock endpoint for demos
+│   │   │   └── transit-insights-demo/# Gated schedule examples
 │   │   ├── find-rides/               # Main trip planning page
 │   │   ├── dashboard/                # User dashboard
 │   │   └── ...
@@ -303,24 +290,16 @@ tryp_transit_v0.2/
 
 ## 🎯 Demo-Ready Features
 
-This MVP is **investor-ready** with:
-- **Visual Appeal**: Beautiful, modern UI
-- **AI Integration**: Compelling nudge messages
-- **Real-time Data**: Traffic and ridership integration
-- **Scalable Architecture**: Clean API separation
-- **Type Safety**: Full TypeScript coverage
-- **Error Handling**: Graceful degradation
-- **Performance**: Fast response times
-- **Documentation**: Complete setup guide
+Set `NEXT_PUBLIC_DEMO_MODE=true` before starting development or building to show **Rush Hour Commute** and **Last Direct Bus**. The examples show exact stops, a service date and a schedule source without calling external providers. Dashboard metrics and rewards in demo mode are illustrative, not observed outcomes. Leave demos off for real rider use.
 
 ## 🆘 Troubleshooting
 
 ### Common Issues
 
-**Port 5001 in use**
+**Port in use**
 ```bash
-./stop-app.sh  # Stop existing services
-./start-app.sh # Restart fresh
+./stop-app.sh  # Only the launcher in this checkout
+PORT=3001 ./start-app.sh  # Choose a free web port; Flask is not required
 ```
 
 **Missing API Keys**
@@ -355,13 +334,9 @@ npm run build
 | [CONTEXT.md](./CONTEXT.md) | Architecture and code patterns for developers/AI |
 | [CHANGELOG.md](./CHANGELOG.md) | Version history and changes |
 | [SETUP.md](./SETUP.md) | Detailed installation guide |
-| [DEMO_CHECKLIST.md](./DEMO_CHECKLIST.md) | Investor demo preparation |
+| [DEMO_CHECKLIST.md](./DEMO_CHECKLIST.md) | Pilot walkthrough and schedule verification |
 | [REFACTORING_PLAN.md](./REFACTORING_PLAN.md) | Technical debt and improvements |
 
 ---
 
-## 🎉 **SUCCESS! Transit Insights MVP is Complete and Ready for Demo**
-
-**Total Implementation Time**: ~4 hours of focused development
-**Features Delivered**: AI-powered transit recommendations with full-stack integration
-**Investor Ready**: Beautiful UI, real-time data, and scalable architecture
+Public activation still requires the [pilot acceptance checks](./docs/transit-data-agent/05-decisions-and-review.md).

@@ -278,13 +278,18 @@ async function getJson<T>(env: AgentEnv, path: string, query: Query, schema: z.Z
 
 /** A tiny TTL cache for **non-personalized** responses only (the full stop list, assumptions, stats). */
 class TtlCache<T> {
-  private entry: { at: number; value: T } | null = null;
-  constructor(private readonly ttlMs: number) {}
+  private entry: { expiresAt: number; value: T } | null = null;
+  constructor(private readonly ttlMs: number, private readonly capAtUtcMidnight = false) {}
   get(now: number): T | null {
-    return this.entry && now - this.entry.at < this.ttlMs ? this.entry.value : null;
+    return this.entry && now < this.entry.expiresAt ? this.entry.value : null;
   }
   set(now: number, value: T) {
-    this.entry = { at: now, value };
+    let expiresAt = now + this.ttlMs;
+    if (this.capAtUtcMidnight) expiresAt = Math.min(expiresAt, new Date(now).setUTCHours(24, 0, 0, 0));
+    this.entry = { expiresAt, value };
+  }
+  remainingSeconds(now: number): number {
+    return this.entry ? Math.max(0, Math.floor((this.entry.expiresAt - now) / 1000)) : 0;
   }
   clear() {
     this.entry = null;
@@ -299,9 +304,14 @@ export const STOP_LIST_LIMIT = 2000;
 
 const caches = {
   stops: new TtlCache<AgentStopPage>(STOP_LIST_TTL_MS),
-  assumptions: new TtlCache<AgentAssumptions>(ASSUMPTIONS_TTL_MS),
-  stats: new TtlCache<AgentStats>(STATS_TTL_MS),
+  assumptions: new TtlCache<AgentAssumptions>(ASSUMPTIONS_TTL_MS, true),
+  stats: new TtlCache<AgentStats>(STATS_TTL_MS, true),
 };
+
+/** Downstream caches must not extend the server's validity window. */
+export function statsCacheSeconds(): number {
+  return caches.stats.remainingSeconds(Date.now());
+}
 
 /** Test hook: forget the shared caches. */
 export function clearDataAgentCaches() {
@@ -309,11 +319,12 @@ export function clearDataAgentCaches() {
 }
 
 async function cached<T>(cache: TtlCache<T>, load: () => Promise<DataAgentResult<T>>): Promise<DataAgentResult<T>> {
-  const hit = cache.get(Date.now());
+  const started = Date.now();
+  const hit = cache.get(started);
   if (hit) return { ok: true, data: hit };
   const result = await load();
   // Failures are never cached, so the app recovers as soon as the agent does.
-  if (result.ok) cache.set(Date.now(), result.data);
+  if (result.ok) cache.set(started, result.data);
   return result;
 }
 

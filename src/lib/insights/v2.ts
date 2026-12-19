@@ -24,7 +24,7 @@ import { getScheduledTransit, ROUTE_FARE_REF, type ScheduleOutcome } from './sch
 
 export type InsightsResult =
   | { status: 200; body: TransitInsightResponse }
-  | { status: 400; body: ApiErrorResponse };
+  | { status: 400 | 500; body: ApiErrorResponse };
 
 const REGION = 'charleston-sc';
 const BASE_FARE_KEY = 'transit.base_fare_usd';
@@ -67,7 +67,7 @@ export async function buildTransitInsights(
     arrivalUtc: arrival.arrivalUtc,
     now,
   }).catch((): ScheduleOutcome | null => null);
-  const factsPromise = getApprovedFacts(env, COST_FACT_KEYS).catch(() => null);
+  const factsPromise = getApprovedFacts(env, COST_FACT_KEYS, now).catch(() => null);
 
   let route: DriveRoute | null = null;
   let traffic: TrafficData | null = null;
@@ -196,6 +196,7 @@ export async function buildTransitInsights(
   const checked = TransitInsightResponseSchema.safeParse(body);
   if (!checked.success) {
     log.warn('response_contract_mismatch', { requestId, paths: checked.error.issues.map((issue) => issue.path.join('.')) });
+    return { status: 500, body: { error: 'Internal Server Error.' } };
   }
   log.info('transit_insights', {
     requestId,

@@ -8,12 +8,13 @@ import { demoScenarioStops, type DemoStop } from '@/app/data/demo-stops';
 import { Citations } from '@/components/citations';
 import { DemoBadge } from '@/components/demo-badge';
 import { StopCombobox } from '@/components/stop-combobox';
-import { TransitInsightResponse, ApiErrorResponse } from '@/types/interfaces';
+import type { TransitInsightResponse } from '@/types/interfaces';
+import { liveTripRequest, requestTrip, type TripRequest } from '@/lib/api/trip-request';
 import { isDemoMode } from '@/lib/demo-mode';
-import { isDemoScenario } from '@/lib/demo/scenarios';
-import { formatCostDifference, transitReasonText } from '@/lib/format';
+import { DEMO_SCENARIO_IDS, demoTime, type DemoScenarioId } from '@/lib/demo/scenarios';
+import { formatClock, formatCostDifference, transitReasonText } from '@/lib/format';
 import { scheduledTimeText } from '@/lib/trip-view';
-import { stopRequestFields, type StopOption } from '@/lib/stops/types';
+import type { StopOption } from '@/lib/stops/types';
 import { stopSourceNote, useStops } from '@/lib/stops/use-stops';
 import { toNumberOrNull } from '@/lib/utils';
 import {
@@ -23,11 +24,6 @@ import {
   isRequestInFlight,
   requestReducer,
 } from '@/lib/request-state';
-
-interface InsightsRequest {
-  endpoint: string;
-  body: unknown;
-}
 
 const TRAFFIC_UNAVAILABLE = new Set(['traffic_flow_unavailable', 'traffic_not_configured']);
 
@@ -74,11 +70,12 @@ export default function TransitInsightsPage() {
   const isLoading = isRequestInFlight(requestState);
   const demoEnabled = isDemoMode();
   const view = data ? describeInsights(data) : null;
-  const [demoMode, setDemoMode] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState<DemoScenarioId | null>(null);
+  const example = demoMode ? demoScenarioStops[demoMode] : null;
   const [loadingStep, setLoadingStep] = useState(0);
   const [loadingProgress, setLoadingProgress] = useState(0);
   const loadingIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const lastRequestRef = useRef<InsightsRequest | null>(null);
+  const lastRequestRef = useRef<TripRequest | null>(null);
   const requestIdRef = useRef(0);
 
   const loadingSteps = [
@@ -94,31 +91,18 @@ export default function TransitInsightsPage() {
     }
   }, []);
 
-  const sendRequest = useCallback(async (request: InsightsRequest, requestId: number) => {
-    try {
-      const response = await fetch(request.endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(request.body),
-      });
-
-      if (!response.ok) {
-        const errorData: ApiErrorResponse = await response.json();
-        throw new Error(errorData.error || `HTTP ${response.status}`);
-      }
-
-      const result: TransitInsightResponse = await response.json();
-      dispatch({ type: 'success', requestId, data: result });
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred';
-      dispatch({ type: 'failure', requestId, error: errorMessage, retryable: true });
+  const sendRequest = useCallback(async (request: TripRequest, requestId: number) => {
+    const result = await requestTrip(request);
+    if (result.ok) {
+      dispatch({ type: 'success', requestId, data: result.data });
+    } else {
+      dispatch({ type: 'failure', requestId, error: result.error, retryable: result.retryable });
     }
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (example) return;
 
     requestIdRef.current += 1;
     const requestId = requestIdRef.current;
@@ -140,37 +124,13 @@ export default function TransitInsightsPage() {
       });
     }, 1000);
 
-    const failValidation = (message: string) => {
+    if (!departureStop || !destinationStop || !arrivalTime) {
       stopLoadingAnimation();
-      dispatch({ type: 'failure', requestId, error: message, retryable: false });
-    };
-
-    let request: InsightsRequest;
-
-    if (demoMode) {
-      // Demo scenarios use the mock endpoint, which needs no stop coordinates
-      request = { endpoint: '/api/transit-insights-demo', body: { demoScenario: demoMode } };
-    } else {
-      // Validate inputs
-      if (!departureStop || !destinationStop || !arrivalTime) {
-        failValidation('Please fill in all fields');
-        return;
-      }
-
-      const departure = stopRequestFields(departureStop);
-      const destination = stopRequestFields(destinationStop);
-      request = {
-        endpoint: '/api/transit-insights',
-        body: {
-          departure: departure.point,
-          destination: destination.point,
-          timeToDestination: arrivalTime,
-          ...(departure.stopId ? { departureStopId: departure.stopId } : {}),
-          ...(destination.stopId ? { destinationStopId: destination.stopId } : {}),
-        },
-      };
+      dispatch({ type: 'failure', requestId, error: 'Please fill in all fields', retryable: false });
+      return;
     }
 
+    const request = liveTripRequest(departureStop, destinationStop, arrivalTime);
     lastRequestRef.current = request;
     await sendRequest(request, requestId);
   };
@@ -196,26 +156,14 @@ export default function TransitInsightsPage() {
     }
   }, [isLoading, stopLoadingAnimation]);
 
-  const handleDemoScenario = (scenario: string) => {
+  const handleDemoScenario = (scenario: DemoScenarioId) => {
+    const request: TripRequest = { endpoint: '/api/transit-insights-demo', body: { demoScenario: scenario } };
+    const requestId = ++requestIdRef.current;
+    stopLoadingAnimation();
     setDemoMode(scenario);
-    dispatch({ type: 'reset' });
-
-    // Pre-fill the form from the demo stops (05 §2b P0 keys; demo-only, no GTFS ids until §2b is signed)
-    if (isDemoScenario(scenario)) {
-      const prefill = demoScenarioStops[scenario];
-      setDepartureStop(demoOption(prefill.departure));
-      setDestinationStop(demoOption(prefill.destination));
-      setArrivalTime(prefill.arriveBy);
-    }
-
-    // Auto-submit after 1 second
-    setTimeout(() => {
-      const form = document.querySelector('form');
-      if (form) {
-        const submitEvent = new Event('submit', { bubbles: true, cancelable: true });
-        form.dispatchEvent(submitEvent);
-      }
-    }, 1000);
+    dispatch({ type: 'start', requestId });
+    lastRequestRef.current = request;
+    void sendRequest(request, requestId);
   };
 
   // Cleanup the loading animation on unmount
@@ -256,46 +204,37 @@ export default function TransitInsightsPage() {
         <Card className="mb-6 bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200">
           <CardHeader>
             <CardTitle className="text-center text-purple-800">🎯 Demo Scenarios</CardTitle>
-            <p className="text-center text-purple-600 text-sm">Try these pre-configured scenarios to see Tryp Transit in action</p>
+            <p className="text-center text-purple-700 text-sm">Saved CARTA schedule examples in Charleston time. These are not live departures.</p>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-              <Button
-                onClick={() => handleDemoScenario('rush-hour')}
-                className="bg-red-500 hover:bg-red-600 text-white p-4 h-auto flex flex-col items-center space-y-2"
-              >
-                <span className="text-2xl">🚌</span>
-                <span className="font-semibold">Rush Hour Commute</span>
-                <span className="text-xs opacity-90">High traffic, great savings</span>
-              </Button>
-
-              <Button
-                onClick={() => handleDemoScenario('weekend')}
-                className="bg-blue-500 hover:bg-blue-600 text-white p-4 h-auto flex flex-col items-center space-y-2"
-              >
-                <span className="text-2xl">🌅</span>
-                <span className="font-semibold">Weekend Trip</span>
-                <span className="text-xs opacity-90">Leisure focus, scenic route</span>
-              </Button>
-
-              <Button
-                onClick={() => handleDemoScenario('night-out')}
-                className="bg-purple-500 hover:bg-purple-600 text-white p-4 h-auto flex flex-col items-center space-y-2"
-              >
-                <span className="text-2xl">🌙</span>
-                <span className="font-semibold">Night Out</span>
-                <span className="text-xs opacity-90">Safety focus, well-lit stops</span>
-              </Button>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+              {DEMO_SCENARIO_IDS.map((id) => {
+                const trip = demoScenarioStops[id];
+                return (
+                  <Button
+                    key={id}
+                    aria-pressed={demoMode === id}
+                    onClick={() => handleDemoScenario(id)}
+                    className="bg-purple-700 hover:bg-purple-800 aria-pressed:bg-purple-900 text-white p-4 h-auto flex flex-col items-center space-y-2"
+                  >
+                    <span className="font-semibold">{trip.title}</span>
+                    <span className="text-xs">Route {trip.route} · {trip.departureAt.slice(0, 10)} · Arrive by {formatClock(trip.targetAt.slice(11, 16))}</span>
+                  </Button>
+                );
+              })}
             </div>
 
-            {demoMode && (
+            {example && (
               <div className="text-center mb-4">
                 <div className="inline-flex items-center px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm">
                   <span className="w-2 h-2 bg-green-500 rounded-full mr-2 animate-pulse"></span>
-                  Demo Active: {demoMode}
+                  Demo: {example.title}
                 </div>
                 <Button
-                  onClick={() => setDemoMode(null)}
+                  onClick={() => {
+                    setDemoMode(null);
+                    dispatch({ type: 'reset' });
+                  }}
                   variant="outline"
                   size="sm"
                   className="ml-2"
@@ -310,29 +249,31 @@ export default function TransitInsightsPage() {
 
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle>Plan Your Journey</CardTitle>
+            <CardTitle>{example ? 'Saved journey' : 'Plan Your Journey'}</CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
-              {stops.status === 'error' && (
+              {!example && stops.status === 'error' && (
                 <p role="alert" className="text-sm text-red-700">We couldn&apos;t load the stop list. Please refresh to try again.</p>
               )}
-              {sourceNote && <p className="text-sm text-amber-800" role="note">{sourceNote}</p>}
+              {!example && sourceNote && <p className="text-sm text-amber-800" role="note">{sourceNote}</p>}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <StopCombobox
                   label="Departure Stop"
                   placeholder="Select departure stop"
                   options={stopOptions}
-                  loading={stops.status === 'loading'}
-                  value={departureStop}
+                  loading={!example && stops.status === 'loading'}
+                  disabled={!!example}
+                  value={example ? demoOption(example.departure) : departureStop}
                   onChange={setDepartureStop}
                 />
                 <StopCombobox
                   label="Destination Stop"
                   placeholder="Select destination stop"
                   options={stopOptions}
-                  loading={stops.status === 'loading'}
-                  value={destinationStop}
+                  loading={!example && stops.status === 'loading'}
+                  disabled={!!example}
+                  value={example ? demoOption(example.destination) : destinationStop}
                   onChange={setDestinationStop}
                 />
               </div>
@@ -344,33 +285,40 @@ export default function TransitInsightsPage() {
                 <Input
                   id="arrival-time"
                   type="time"
-                  value={arrivalTime}
+                  disabled={!!example}
+                  value={example ? example.targetAt.slice(11, 16) : arrivalTime}
                   onChange={(e) => setArrivalTime(e.target.value)}
                   className="w-full"
                   required
                 />
               </div>
 
-              <Button
-                type="submit"
-                disabled={isLoading}
-                className={`w-full py-3 px-4 rounded-md font-medium transition-colors ${isLoading
-                  ? 'bg-gray-400 cursor-not-allowed text-gray-200'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white'
-                  }`}
-              >
-                {isLoading ? (
-                  retryCount > 0 ? `Retrying... (${retryCount}/${maxRetries})` : 'Analyzing Trip...'
-                ) : (
-                  'Get Transit Insights'
-                )}
-              </Button>
+              {example ? (
+                <p role="status" className="text-sm text-purple-800">
+                  {isLoading ? 'Loading saved example...' : 'Clear Demo to plan a different trip.'}
+                </p>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={isLoading}
+                  className={`w-full py-3 px-4 rounded-md font-medium transition-colors ${isLoading
+                    ? 'bg-gray-400 cursor-not-allowed text-gray-200'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                    }`}
+                >
+                  {isLoading ? (
+                    retryCount > 0 ? `Retrying... (${retryCount}/${maxRetries})` : 'Analyzing Trip...'
+                  ) : (
+                    'Get Transit Insights'
+                  )}
+                </Button>
+              )}
             </form>
           </CardContent>
         </Card>
 
         {/* Enhanced Multi-Step Loading State */}
-        {isLoading && (
+        {isLoading && !example && (
           <div className="mt-8 max-w-2xl mx-auto">
             <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border border-blue-200 p-6">
               <div className="text-center mb-6">
@@ -524,22 +472,34 @@ export default function TransitInsightsPage() {
                   )}
                 </div>
 
-                <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
-                  <h3 className="font-semibold text-lg text-yellow-800 mb-2">
-                    🚦 {data.meta?.trafficDensityLabel ?? 'Traffic Density'}{view?.isDemoData && <DemoBadge />}
-                  </h3>
-                  <p className="text-2xl font-bold text-yellow-600">
-                    {data.trafficDensity || 'N/A'}
-                  </p>
-                  {view?.trafficUnavailable && <p className="text-sm text-yellow-700 mt-1">Live traffic unavailable</p>}
-                </div>
-
-                <div className="bg-green-50 p-4 rounded-lg border border-green-200">
-                  <h3 className="font-semibold text-lg text-green-800 mb-2">💰 Bus vs. driving{view?.isDemoData && <DemoBadge />}</h3>
-                  <p className="text-2xl font-bold text-green-600">
-                    {view?.costText ?? 'N/A'}
-                  </p>
-                </div>
+                {example && view?.isDemoData ? (
+                  <>
+                    <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
+                      <h3 className="font-semibold text-lg text-purple-900 mb-2">Departs</h3>
+                      <p className="text-2xl font-bold text-purple-800">{demoTime(example.departureAt)}</p>
+                      <p>{example.departure.key}</p>
+                    </div>
+                    <div className="bg-green-50 p-4 rounded-lg border border-green-200">
+                      <h3 className="font-semibold text-lg text-green-900 mb-2">Arrives</h3>
+                      <p className="text-2xl font-bold text-green-800">{demoTime(example.arrivalAt)}</p>
+                      <p>{example.destination.key}</p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
+                      <h3 className="font-semibold text-lg text-yellow-800 mb-2">
+                        🚦 {data.meta?.trafficDensityLabel ?? 'Traffic Density'}
+                      </h3>
+                      <p className="text-2xl font-bold text-yellow-600">{data.trafficDensity || 'N/A'}</p>
+                      {view?.trafficUnavailable && <p className="text-sm text-yellow-700 mt-1">Live traffic unavailable</p>}
+                    </div>
+                    <div className="bg-green-50 p-4 rounded-lg border border-green-200">
+                      <h3 className="font-semibold text-lg text-green-800 mb-2">💰 Bus vs. driving</h3>
+                      <p className="text-2xl font-bold text-green-600">{view?.costText ?? 'N/A'}</p>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Incentive Section: only with an active offer (D-25) */}
@@ -614,7 +574,7 @@ export default function TransitInsightsPage() {
                 </section>
               )}
 
-              {!view?.isDemoData && <Citations sources={data.meta?.sources} citations={data.meta?.citations} />}
+              <Citations sources={data.meta?.sources} citations={data.meta?.citations} />
 
               {/* Debug Section (Optional - Remove in Production) */}
               <details className="mt-6">

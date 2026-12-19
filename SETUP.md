@@ -1,13 +1,14 @@
-# Tryp Transit v0.2 - Quick Setup Guide
+# Tryp Transit - Quick Setup Guide
 
 ## 🚀 Getting Started
 
-This is the clean, production-ready version of Tryp Transit. All legacy files and duplicate directories have been removed.
+The pilot starts with the web app only. Without the data agent the saved stop list is available, but there is no scheduled trip. See [Local real-data pilot](#local-real-data-pilot-p4b) to connect a prepared local database and API.
 
 ### Prerequisites
 - Node.js 22+ (required by the `openai` 7 SDK; CI uses Node 22)
-- Python 3.11+
-- npm or yarn
+- npm
+- Only for the [data agent](./data_agent/README.md): Python 3.12+, uv and PostgreSQL 16
+- Only for the optional legacy forecasting demo: Python 3.11 and its [model dependencies](./model_service/requirements.txt)
 
 ### Quick Start (Automated - Recommended)
 
@@ -18,22 +19,14 @@ This is the clean, production-ready version of Tryp Transit. All legacy files an
 
 2. **Run the automated startup script:**
    ```bash
-   chmod +x start-app.sh
    ./start-app.sh
    ```
 
 3. **Test the application:**
    - Main app: http://localhost:3000
    - Health check page: http://localhost:3000/test (shows `GET /api/health`)
-   - Backend API: http://localhost:5001
 
-The startup script will automatically:
-- ✅ Check all prerequisites
-- ✅ Install frontend dependencies
-- ✅ Set up Python virtual environment
-- ✅ Install backend dependencies
-- ✅ Start both services
-- ✅ Handle cleanup on exit (Ctrl+C)
+The script uses `npm ci` when Next is missing and creates `src/.env.local` from the template only if absent. Set `PORT=3001` to run another checkout separately. `./start-app.sh --with-model` additionally starts the optional legacy Flask demo on port 5001 and installs its dependencies on first use. Neither mode launches a database, data worker or read API.
 
 ### Manual Setup (Alternative)
 
@@ -45,53 +38,34 @@ The startup script will automatically:
 2. **Set up the frontend:**
    ```bash
    cd src
-   npm install
+   npm ci
+   npm run dev
    ```
 
-3. **Set up the model service:**
+3. **Optional: run the legacy forecast demo in another terminal from the repository root:**
    ```bash
-   cd ../model_service
+   cd model_service
    python3 -m venv venv
    source venv/bin/activate  # On Windows: venv\Scripts\activate
    pip install -r requirements.txt
-   ```
-
-4. **Start both services:**
-   
-   **Terminal 1 - Model Service:**
-   ```bash
-   cd model_service
-   source venv/bin/activate
    python app.py  # Runs on port 5001
    ```
-   
-   **Terminal 2 - Frontend:**
-   ```bash
-   cd src
-   npm run dev  # Runs on port 3000
-   ```
-
-5. **Test the application:**
-   - Main app: http://localhost:3000
-   - Health check page: http://localhost:3000/test (shows `GET /api/health`)
-   - Backend API: http://localhost:5001
 
 ### 🛑 Stopping the Application
 
 **Option 1 - If using automated startup:**
 - Press `Ctrl+C` in the terminal running `./start-app.sh`
 
-**Option 2 - Manual cleanup:**
+**Option 2 - From another terminal in the same checkout:**
 ```bash
 ./stop-app.sh
 ```
 
+This requests shutdown from that checkout's launcher only. It does not stop other worktrees, manually started services or Docker. Use `Ctrl+C` in each terminal for manual runs.
+
 ### 🧪 Testing
 
-Run the test script to verify everything is set up correctly:
-```bash
-./test-setup.sh
-```
+Both trip forms reject malformed successes and mismatched demo/live replies. The home page retries only network errors and HTTP 502/503/504, up to twice. A valid response with missing measurements still renders. Neither form needs device location. The web server caches approved assumptions and stats for at most an hour and no later than UTC midnight. Stats HTTP caching is limited to the remaining server lifetime. Missing or expired assumptions can use only the flagged, cited local fallback.
 
 Frontend checks (from `src/`, the same ones CI runs):
 ```bash
@@ -168,10 +142,10 @@ fallback); production builds still fetch and self-host the real Google font.
 ```
 tryp_transit_v0.2/
 ├── src/                    # Next.js frontend
-├── model_service/          # Python Flask API
+├── data_agent/             # Ingestion, review and the schedule API
+├── model_service/          # Optional legacy Flask demo
 ├── start-app.sh           # Automated startup script
 ├── stop-app.sh            # Stop services script
-├── test-setup.sh          # Setup verification script
 ├── README.md              # Comprehensive documentation
 ├── changes.md             # Development history
 ├── LICENSE                # MIT License

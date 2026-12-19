@@ -152,6 +152,8 @@ an independent reading of the same zip (`scripts/pilot-schedule-check.py`, queri
 > They are **not** the human comparison with CARTA's published timetables that G1 requires, and `demo-stops.ts`
 > keeps `gtfsStopId: null` until this table is signed.
 
+**Engineering update, 2026-12-19 (not a human sign-off).** The test branch removes the weekend example and shows two read-only, dated trips at the actual stop names. The November 5 feed no longer contains the old beach destination. For the December 22 commute and January 8 last bus, an independent GTFS read and the pilot API agree on the exact stops and times. The CARTA brochure confirms surrounding timepoints, not the exact intermediate stop seconds. See [replay evidence](../../DEMO_CHECKLIST.md). The October table above is historical; no mapping is promoted to a live selection, and the G1 human checks remain open.
+
 ## 3. Research findings (verified 2026-09-24)
 
 The full data-source findings are in [03-data-source-catalog.md](./03-data-source-catalog.md). Technology facts

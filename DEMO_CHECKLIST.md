@@ -1,118 +1,45 @@
-# 🎯 Tryp Transit Demo Checklist
+# Tryp Transit: scheduled-trip walkthrough
 
-## Pre-Demo Setup (5 minutes)
+**What this demonstrates:** a useful direct trip and a last bus that arrives much earlier than requested. Both are fixed examples from the published CARTA schedule, not predictions or a live vehicle tracker. They need no API keys, database or forecasting model. The normal trip form is separate.
 
-### ✅ Environment Configuration
-- [ ] Copy `src/.env.example` to `src/.env.local`
-- [ ] Set `NEXT_PUBLIC_DEMO_MODE=true` in `.env.local` (the demo scenarios are hidden and `/api/transit-insights-demo` returns 404 otherwise); restart `npm run dev` after changing it
-- [ ] Add OpenAI API key to `.env.local`
-- [ ] Add TomTom API key to `.env.local`
-- [ ] Verify both services are running (ports 3000 and 5001)
+## Start locally
 
-### ✅ Service Health Check
+From a clean checkout with Node 22+:
+
 ```bash
-# Terminal 1: Start backend
-cd model_service && python app.py
-
-# Terminal 2: Start frontend  
-cd src && npm run dev
-
-# Test endpoints:
-curl http://localhost:5001/health
-curl http://localhost:3000/api/health
+cd src
+npm ci
+NEXT_PUBLIC_DEMO_MODE=true DATA_AGENT_ENABLED=false LLM_PROVIDER=none npm run dev -- --hostname 127.0.0.1
 ```
 
-### ✅ Demo Scenarios Test
-- [ ] Test "Rush Hour Commute" scenario
-- [ ] Test "Weekend Trip" scenario  
-- [ ] Test "Night Out" scenario
-- [ ] Verify loading animations work
-- [ ] Check investor dashboard loads
+Open [the local app](http://127.0.0.1:3000). The demo flag is off by default. Restart development or rebuild production after changing it. With demo mode off the demo endpoint returns 404. Do not use the illustrative dashboard or rewards as evidence of customer outcomes.
 
-## Demo Script (3 minutes)
+## Walkthrough
 
-### Act 1: The Problem (30 seconds)
-> "Meet Anna, a marketing professional in Charleston. She spends $15 daily and 45 frustrating minutes stuck in traffic. Let's see how Tryp Transit transforms her commute."
+- [ ] Choose **Rush Hour Commute**. Check the actual stop names below, Tuesday's 8:30 AM target, a 21-minute ride and an arrival about six minutes early.
+- [ ] Choose **Last Direct Bus**. The last direct bus for this pair on the example Friday arrives about 80 minutes before the 11:30 PM target. It is not a near-midnight option. The app must not promise a later ride, a reward or a safety guarantee.
+- [ ] Verify that both examples show a date and source, the saved inputs cannot be edited, and no traffic or cost savings are fabricated.
+- [ ] Choose **Clear Demo**. The original editable trip form should return without sending an example as a real search. With the data agent off, submitting a real trip should show timing as unavailable.
+- [ ] With demo mode enabled, `POST /api/transit-insights-demo` accepts `{"demoScenario":"rush-hour"}` or `{"demoScenario":"night-out"}`. The removed `weekend` choice and unknown IDs return 400.
 
-**Action:** Click "Rush Hour Commute" demo button
+## Verification evidence, December 19, 2026
 
-### Act 2: The Magic (90 seconds)
-> "Watch our AI analyze real-time traffic, predict ridership, and generate personalized insights..."
+Source: [CARTA GTFS via Trillium](https://data.trilliumtransit.com/gtfs/carta-sc-us/carta-sc-us.zip), feed `UTC: 05-Nov-2026 17:17`, valid November 5, 2026 through April 27, 2027. The publisher URL can change contents. The following examples are pinned to this version. Times are local to Charleston.
 
-**Highlight:**
-- Multi-step loading process
-- AI-powered nudge message
-- $4.25 cost savings
-- $2.00 eCredit incentive
-- Alternative ride options
+| Example | From | To | Service date / target | Direct trip | Scheduled ride |
+|---|---|---|---|---|---|
+| Rush hour | `764293` King St / Vanderhorst St | `764296` Cannon St / President St | 2026-12-22, 08:30 | Route 213, trip `88296` | 08:03:12 to 08:24:11 |
+| Last bus | `764257` St Philip St / Liberty St | `764279` Calhoun St / King St | 2027-01-08, 23:30 | Route 210, trip `89398` | 22:04:32 to 22:09:41 |
 
-### Act 3: The Versatility (60 seconds)
-> "Our platform adapts to any scenario..."
+The pilot API and an independent read of the feed agreed. The same Friday lookup at 23:59 selected the same bus. Saturday, January 9 returned `no_service` for that pair. The retired beach destination `2619312` was absent from this feed. The [operator brochure](https://ridecarta.com/wp-content/uploads/2026/03/DASH-Schedule_HOP211.pdf) corroborated timepoints along both routes, not the exact intermediate stop times. The [human timetable review](./docs/transit-data-agent/05-decisions-and-review.md) is still required.
 
-**Actions:**
-- Click "Weekend Trip" → Show leisure focus
-- Click "Night Out" → Show safety focus
-- Point out different incentive types
+To repeat the check with a prepared [local pilot API](./data_agent/README.md#local-real-data-pilot-p4b-2026-10-11), use these queries **before the trips depart**. Afterward, replay the feed with a fixed test clock or verify new dates; a live comparison correctly excludes departed buses.
 
-### Act 4: The Business (30 seconds)
-> "Here's our traction and market opportunity..."
+```bash
+curl -fsS 'http://127.0.0.1:18081/v1/compare?origin_stop_id=764293&dest_stop_id=764296&date=2026-12-22&arrive_by=08:30'
+curl -fsS 'http://127.0.0.1:18081/v1/compare?origin_stop_id=764257&dest_stop_id=764279&date=2027-01-08&arrive_by=23:30'
+```
 
-**Action:** Navigate to Investor Dashboard
+## Check the real planner
 
-**Highlight:**
-- 2,847 active users (+34% growth)
-- $23.50 average monthly savings per user
-- 89.3% ML prediction accuracy
-- $2.1B addressable market
-
-## Backup Plans
-
-### If APIs Fail:
-- Demo scenarios use deterministic mock data
-- All features work without external APIs
-- Explain "This is our fallback system ensuring 99.9% uptime"
-
-### If Loading is Too Fast:
-- Demo API has built-in 3-second delay
-- Loading animation showcases the AI processing
-- Emphasize "In production, this is sub-200ms"
-
-### If Questions About Data:
-- "We use anonymized MTA ridership data for training"
-- "12 real-time data sources in production"
-- "GDPR and privacy compliant"
-
-## Key Talking Points
-
-### Technical Moat:
-- "Proprietary ML models with 89.3% accuracy"
-- "Real-time integration with 12 data sources"
-- "Sub-200ms API response times"
-
-### Market Opportunity:
-- "$79.1B US transit market"
-- "Only 23% of commuters use optimal routes"
-- "Our users save average $23.50/month"
-
-### Competitive Advantage:
-- "AI-first approach vs traditional route planners"
-- "Behavioral psychology in nudge messages"
-- "67% higher engagement than competitors"
-
-## Post-Demo Follow-up
-
-### Technical Deep Dive:
-- Show code architecture (if technical audience)
-- Explain ML model training process
-- Discuss scalability and deployment
-
-### Business Discussion:
-- Revenue model ($2-5 per active user/month)
-- Partnership opportunities (transit agencies, employers)
-- Expansion roadmap (10 cities in 18 months)
-
----
-
-**Demo Duration:** 3-4 minutes
-**Audience:** Investors, technical stakeholders, transit agencies
-**Success Metric:** Clear value proposition communicated in under 4 minutes
+Use [local pilot setup](./SETUP.md#local-real-data-pilot-p4b) and check `/v1/health` for source freshness. Clear the demo, select the two route 213 stops and choose an upcoming arrival. The request must use `/api/transit-insights`, not the demo endpoint. Inspect `meta.demo` (false), `comparison.transit.basis`, `meta.sources` and `meta.degraded`. Times depend on the service day and current clock. Without a TomTom key, traffic and cost comparison are unavailable. Without an LLM, summaries use templates.

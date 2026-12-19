@@ -6,7 +6,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEMO_STOP_MAPPING_STATUS, demoScenarioStops } from '@/app/data/demo-stops';
-import { busStopCoordinates } from '@/app/data/busStopCoordinates';
 import { fallbackFeed, fallbackStops } from '@/app/data/stops.fallback.generated';
 import { DEMO_SCENARIO_IDS } from '@/lib/demo/scenarios';
 import { looksLikeFixture } from '@/lib/stops/catalog';
@@ -48,14 +47,14 @@ describe('demo-stops.ts', () => {
     expect(Object.keys(demoScenarioStops).sort()).toEqual([...DEMO_SCENARIO_IDS].sort());
   });
 
-  it('uses the 05 §2b P0 keys with their coordinates, and maps the weekend scenario to Isle of Palms', () => {
+  it('shows the exact names and points of the stops used for the published trips', () => {
     for (const { departure, destination } of Object.values(demoScenarioStops)) {
       for (const stop of [departure, destination]) {
-        expect(busStopCoordinates[stop.key]).toEqual({ lat: stop.lat, lng: stop.lng });
+        expect(fallbackStops).toContainEqual(expect.objectContaining({ name: stop.key, lat: stop.lat, lng: stop.lng }));
       }
     }
-    expect(demoScenarioStops.weekend.destination.key).toBe('Isle of Palms / 14th Avenue');
-    expect(JSON.stringify(demoScenarioStops)).not.toMatch(/Folly/);
+    expect(demoScenarioStops['rush-hour'].departure.key).toBe('King St / Vanderhorst St');
+    expect(demoScenarioStops['night-out'].destination.key).toBe('Calhoun St / King St');
   });
 
   it('claims no GTFS stop id while 05 §2b is unsigned', () => {

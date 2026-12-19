@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Connection, text
 
-from tda.api.deps import DB
+from tda.api.deps import DB, Now
 from tda.api.schemas import (
     AssumptionOut,
     AssumptionsOut,
@@ -108,16 +108,25 @@ def fact_outs(connection: Connection, rows: Sequence[Any]) -> list[FactOut]:
 
 
 def approved_facts(
-    connection: Connection, keys: Sequence[str] | None = None, pattern: str | None = None
+    connection: Connection,
+    keys: Sequence[str] | None = None,
+    pattern: str | None = None,
+    *,
+    valid_at: datetime | None = None,
 ) -> list[FactOut]:
-    """The current approved version of each key in ``keys``, or of each key matching the regex ``pattern``."""
+    """Approved versions, optionally restricted to facts valid through the given UTC date."""
     rows = connection.execute(
         text(
             f"SELECT {FACT_COLUMNS} FROM tda.fact f WHERE f.status = 'approved' "  # noqa: S608  (fixed columns)
+            "AND (CAST(:day AS date) IS NULL OR f.valid_until IS NULL OR f.valid_until >= :day) "
             "AND (CAST(:keys AS text[]) IS NULL OR f.key = ANY(CAST(:keys AS text[]))) "
             "AND (CAST(:pattern AS text) IS NULL OR f.key ~ :pattern) ORDER BY f.key"
         ),
-        {"keys": list(keys) if keys is not None else None, "pattern": pattern},
+        {
+            "day": valid_at.astimezone(UTC).date() if valid_at is not None else None,
+            "keys": list(keys) if keys is not None else None,
+            "pattern": pattern,
+        },
     ).all()
     return fact_outs(connection, rows)
 
@@ -138,10 +147,10 @@ def citations(fact: FactOut) -> list[Citation]:
     ]
 
 
-def assumptions(connection: DB) -> AssumptionsOut:
+def assumptions(connection: DB, now: Now) -> AssumptionsOut:
     """The approved facts behind the web cost and CO2 model, with IDs and attribution; missing ones listed."""
     wanted = sorted({key for keys in ASSUMPTIONS.values() for key in keys})
-    by_key = {fact.key: fact for fact in approved_facts(connection, wanted)}
+    by_key = {fact.key: fact for fact in approved_facts(connection, wanted, valid_at=now)}
     items, missing = [], []
     for name, keys in ASSUMPTIONS.items():
         fact = next((by_key[k] for k in keys if k in by_key), None)
@@ -152,14 +161,14 @@ def assumptions(connection: DB) -> AssumptionsOut:
     return AssumptionsOut(items=items, missing=missing)
 
 
-def stats(connection: DB) -> StatsOut:
+def stats(connection: DB, now: Now) -> StatsOut:
     """Headline stats from approved facts: ridership (NTD, P3.2) and the congestion headline (05 §2).
 
     Mode share (Census, P3.3), a traffic-volume headline (P3.6), and an example CO2 per trip (it needs a trip
     distance, which no approved fact provides) wait for their data, so they're absent.
     """
     items = []
-    for fact in approved_facts(connection, pattern=RIDERSHIP_SQL):
+    for fact in approved_facts(connection, pattern=RIDERSHIP_SQL, valid_at=now):
         match = RIDERSHIP.match(fact.key)
         assert match is not None
         mode = match["mode"].replace("_", " ")
@@ -175,7 +184,7 @@ def stats(connection: DB) -> StatsOut:
                 f"{agency} ridership, {mode} (latest month)",
             )
         items.append(_stat(stat_id, label, fact))
-    for fact in approved_facts(connection, sorted(CONGESTION)):
+    for fact in approved_facts(connection, sorted(CONGESTION), valid_at=now):
         items.append(_stat(f"congestion.{fact.key.rsplit('.', 1)[-1]}", CONGESTION[fact.key], fact))
     return StatsOut(items=sorted(items, key=lambda item: item.id))
 

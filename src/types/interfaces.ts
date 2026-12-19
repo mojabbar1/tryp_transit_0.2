@@ -22,16 +22,6 @@ export interface BackgroundPhotoProps {
   imgFour: StaticImageData;
 }
 
-export interface Coordinates {
-  latitude: number | null;
-  longitude: number | null;
-}
-
-export interface GeolocationContextProps {
-  coordinates: Coordinates;
-  error: string | null;
-}
-
 export interface BusStopCoordinates {
   [key: string]: LocationInterface;
 }

@@ -51,7 +51,7 @@ async function post(payload: unknown) {
     headers: { 'content-type': 'application/json' },
   });
   const response = await POST(request);
-  return { status: response.status, json: await response.json() };
+  return { status: response.status, headers: response.headers, json: await response.json() };
 }
 
 beforeEach(() => {
@@ -152,6 +152,18 @@ describe('POST /api/transit-insights (v2)', () => {
     expect(status).toBe(400);
     expect(json.details.split(', ').sort()).toEqual(['departure.lat', 'departure.lng', 'destination', 'timeToDestination']);
     expect((await post('not json')).status).toBe(400);
+  });
+
+  it('rejects an inconsistent assembled result without logging its values or a successful trip', async () => {
+    const drive = route(5);
+    mockGetDriveRoute.mockResolvedValue({ ...drive, route: { ...drive.route, minutes: -7 } });
+    const { status, headers, json } = await post(body);
+    expect(status).toBe(500);
+    expect(json).toEqual({ error: 'Internal Server Error.' });
+    expect(headers.get('cache-control')).toBe('private, no-store');
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('comparison.drive.minutes'));
+    expect(console.warn).not.toHaveBeenCalledWith(expect.stringContaining('"minutes":-7'));
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('"msg":"transit_insights"'));
   });
 
   it('passes the resolved arrival time to getDriveRoute and surfaces arrival_target_too_soon', async () => {

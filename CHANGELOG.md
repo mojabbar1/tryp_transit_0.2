@@ -2,6 +2,17 @@
 
 All notable changes to the Tryp Transit project are documented here.
 
+## Unreleased - scheduled-trip pilot
+
+- Replaced the three scripted trips with two dated, cited CARTA schedule examples: a route 213 commute and the last direct route 210 bus for a Friday evening stop pair. Removed the unsupported beach trip and the false savings, rewards and late departures. The demo endpoint rejects retired and unknown choices rather than returning another trip.
+- Refreshed the fallback to the November 5 CARTA feed (1,107 stops). Limited the direct-trip join to visits at the requested stops so a newly loaded feed can be queried before PostgreSQL refreshes its statistics.
+- Both trip forms send the same stop IDs and coordinates and validate replies before displaying results. The home page retries only network failures and HTTP 502, 503 or 504, at most twice. Find rides sends once. The app no longer requests geolocation on page load.
+- An invalid assembled trip now returns a generic HTTP 500 instead of logging a warning and returning the contradictory result. Valid degraded answers remain HTTP 200.
+- Current assumptions, headline stats and the schedule access buffer exclude facts after their `valid_until` date (UTC). Approval history remains available. Cached data cannot extend the stats validity window.
+- `./start-app.sh` starts the web app by default. Use `--with-model` for the optional legacy forecast demo. `./stop-app.sh` only requests shutdown in this checkout.
+
+The proposed next product version is `0.3.0-beta.1` after pilot review. This entry is not a release, an activation or a G1 sign-off.
+
 ## [0.3.0-alpha.1] - 2026-09-27 — Web seams and deterministic trip math (Phase 1)
 
 P1 shipped as three PRs: #12 (contracts and env), #13 (domain math and the claim validator), and the route PR
